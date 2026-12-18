@@ -167,6 +167,23 @@ async function main() {
     });
     await el('#tab-broadcast').click();
     assert.ok(await el('#broadcast').isDisabled());
+    await mount({ speakers: [
+      {node:'office', name:'Kitchen', entity:'assist_satellite.office'},
+      {node:'kitchen', name:'Kitchen', entity:'assist_satellite.kitchen'}
+    ] });
+    await el('#tab-intercom').click();
+    assert.ok(await el('#call').isDisabled());
+    await mount();
+    await page.evaluate(() => {
+      const hass = window.mockHass;
+      document.querySelector('techo5-card').hass = {
+        ...hass, callService: async () => { throw new Error('Test request refused'); }
+      };
+    });
+    await el('#message').fill(message);
+    await el('#announce').click();
+    assert.equal(await el('#note').innerText(), 'Test request refused');
+    assert.equal(await el('#message').inputValue(), message);
     assert.equal(await page.evaluate(() => window.calls.length), count, 'Unexpected extra service call');
     assert.deepEqual(errors, [], 'Browser errors');
     console.log('TECHO5 smoke test passed for discovery, explicit speakers and six service calls.');

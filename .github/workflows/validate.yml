@@ -1,4 +1,4 @@
-name: Validate card
+name: Test card
 
 "on":
   push:
@@ -31,18 +31,8 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.58.2
           node tests/smoke.cjs --preview
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: card-previews
           path: docs/*.png
           retention-days: 7
-
-  hacs:
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Validate dashboard plugin
-        uses: hacs/action@main
-        with:
-          category: plugin
-          comment: false

@@ -2,30 +2,35 @@
 
 A standalone Home Assistant dashboard card for [TECHO5 Dot](https://github.com/HuskerMinion/techo5-dot) speakers. Choose an Echo at the top of the card. The three tabs use its existing Home Assistant entities and ESPHome actions. No EchoLocal integration or browser microphone is needed.
 
+<p align="center">
+  <img src="docs/message.png" width="32%" alt="Message tab with a typed announcement for Kitchen">
+  <img src="docs/broadcast.png" width="32%" alt="Broadcast tab ready to record on Kitchen">
+  <img src="docs/intercom.png" width="32%" alt="Intercom tab ready to call Office from Kitchen">
+</p>
+
 | Control | What happens |
 | :--- | :--- |
 | Message | Type a message and press **Announce**. The selected speaker reads it aloud. |
 | Broadcast | Press **Start recording**, wait for the tone and speak into the selected Echo. The other TECHO5 devices in the house play your recording after you stop speaking or after 15 seconds. |
 | Intercom | Choose a second Echo and press **Call**. Answer at the other device for a live conversation. The card also shows answer, decline and hang up controls when the Phone sensor reports a call. |
 
-## Install
+## Install from this repository
 
-<!-- HACS:ignore -->
-[Open this repository in Home Assistant Marketplace or HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=ibariens&repository=techo5-card&category=plugin). Add it as a custom repository if prompted. Select **Dashboard** as its type and download the card. Refresh your browser.
+1. Download [techo5-card.js](https://raw.githubusercontent.com/ibariens/techo5-card/main/dist/techo5-card.js) and save it as `/config/www/techo5-card.js` on your Home Assistant server. If you create the `www` folder for the first time, restart Home Assistant.
+2. In your dashboard resources, add `/local/techo5-card.js` as a **JavaScript module**. Refresh your browser.
+3. Add a **Manual** card with this configuration.
 
-For manual installation, save [techo5-card.js](https://raw.githubusercontent.com/ibariens/techo5-card/main/dist/techo5-card.js) in `config/www`. Register `/local/techo5-card.js` as a JavaScript module in your dashboard resources and reload.
-<!-- HACS:end -->
+```yaml
+type: custom:techo5-card
+```
+
+If you prefer automatic updates, [add this GitHub repository as a custom dashboard plugin](https://my.home-assistant.io/redirect/hacs_repository/?owner=ibariens&repository=techo5-card&category=plugin) instead of copying the file manually. Install the card from the repository, refresh the dashboard and use the same configuration. Use only one installation method.
 
 ## Set up the speakers
 
 1. Connect the Echos to Home Assistant using ESPHome. Make sure the Assist pipeline has a working text to speech provider for messages.
 2. On each TECHO5 setup page, enter the same **House word**, with matching capitalization. Keep this value on the devices. The card never needs it.
 3. For broadcast and intercom, use at least two TECHO5 devices on the same local network. Give each a unique device name. Quiet hours can silence broadcasts. Intercom respects Do Not Disturb and Drop In.
-4. Add a **Manual** card to your dashboard and paste the following configuration.
-
-```yaml
-type: custom:techo5-card
-```
 
 The card looks for devices with manufacturer `TECHO5` and their Assist satellite, Phone sensor and ESPHome actions. It uses the device name from TECHO5 for calls. The browser sends the command. Audio stays on the Echos for calls and recorded broadcasts. The ring in the illustration is decorative.
 
@@ -62,7 +67,7 @@ Try a short [typed announcement](https://www.home-assistant.io/actions/assist_sa
 
 For an [intercom call](https://github.com/HuskerMinion/techo5/blob/main/docs/actions.md#call-another-device-in-the-house), answer with the action button on the receiving Echo. Press it again to hang up. A Phone state of **Not set up** refers to external telephone service. A local call requires no phone account. The answer and hang up actions control the current call on the selected speaker, including a telephone call if you have enabled that feature.
 
-If a control is unavailable, check the device connection, its firmware and its actions in Developer Tools. The recordings and intercom use `esphome.<node>_announce_house` with an empty `text` and `esphome.<node>_intercom_call` with the destination `device` name.
+The screenshots and automated tests use simulated Echos. If a control is unavailable, check the device connection, its firmware and its actions in Developer Tools. The recordings and intercom use `esphome.<node>_announce_house` with an empty `text` and `esphome.<node>_intercom_call` with the destination `device` name.
 
 ## Development
 
