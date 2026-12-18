@@ -10,29 +10,36 @@ permissions:
   contents: read
 
 jobs:
-  syntax:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Check JavaScript syntax
-        run: node --check dist/techo5-card.js
-
   browser:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Build card
+        run: |
+          npm ci --no-fund --no-audit --ignore-scripts
+          npm run build
+          node --check dist/techo5-card.js
       - name: Test Home Assistant actions in Chrome
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome
         run: |
-          npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.58.2
+          npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.58.2 @mdi/js@7.4.47
           node tests/smoke.cjs --preview
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
-          name: card-previews
-          path: docs/*.png
+          name: card-build
+          path: |
+            dist/techo5-card.js
+            docs/card.png
+            docs/broadcast.png
+            docs/intercom.png
           retention-days: 7
+      - name: Check types
+        if: always()
+        run: npm run typecheck
+      - name: Confirm the published script matches the source
+        if: github.ref == 'refs/heads/main'
+        run: git diff --exit-code --stat -- dist/techo5-card.js

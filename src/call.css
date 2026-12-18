@@ -1,0 +1,104 @@
+/* The header and sections share the standard satellite dialog stylesheet. */
+ha-dialog {
+  --ha-dialog-width-md: 460px;
+}
+
+.sheet {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+
+.round {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 56px;
+  height: 56px;
+  padding: 0 18px;
+  justify-content: center;
+  border: none;
+  border-radius: 28px;
+  cursor: pointer;
+  color: var(--primary-text-color);
+  background: var(--secondary-background-color);
+  font: inherit;
+}
+
+.round ha-icon {
+  --mdc-icon-size: 26px;
+  display: flex;
+}
+
+.round.go {
+  color: var(--text-primary-color, #fff);
+  background: var(--success-color, #43a047);
+}
+
+.round.stop {
+  color: var(--text-primary-color, #fff);
+  background: var(--error-color, #db4437);
+}
+
+.round.primary {
+  background: var(--primary-color, #03a9f4);
+  color: var(--text-primary-color, #fff);
+}
+
+.round:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+#close,
+.tile .round {
+  height: 42px;
+  min-width: 42px;
+}
+
+#close {
+  padding: 0;
+}
+
+.tile .round {
+  align-self: flex-end;
+  max-width: 100%;
+}
+
+#close ha-icon,
+.tile .round ha-icon {
+  --mdc-icon-size: 20px;
+}
+
+textarea,
+select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--primary-text-color);
+  background: var(--card-background-color, var(--primary-background-color));
+  border: 1px solid var(--divider-color);
+  border-radius: 10px;
+  resize: vertical;
+}
+
+textarea:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+[data-error="true"] {
+  color: var(--error-color, #db4437);
+}
