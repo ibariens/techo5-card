@@ -1,5 +1,6 @@
 // TECHO5 sends each finished request on the Home Assistant event bus.
 // Older requests can be reconstructed only in part from recorded sensor changes.
+import { root } from "./routing";
 import { TURN_EVENT, fromEvent, type Turn } from "./contract";
 import type { HassEntity, HomeAssistant } from "./types";
 
@@ -47,7 +48,7 @@ function sensors(hass: HomeAssistant, allowed: Set<string>): Map<string, Sensor>
   for (const id of new Set([...Object.keys(entries), ...Object.keys(hass.states ?? {})])) {
     if (!id.startsWith("sensor.")) continue;
     const entity = entries[id] as (HassEntity & { original_name?: string; name?: string }) | undefined;
-    const device = entity?.device_id;
+    const device = root(hass,entity?.device_id);
     if (device) {
       if (!allowed.has(device)) continue;
       const names = [entity?.original_name, entity?.name, id.slice(7), hass.states?.[id]?.attributes?.friendly_name];

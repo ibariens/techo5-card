@@ -7,7 +7,7 @@ import { LitElement, html, nothing, unsafeCSS } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
 import { HOLD, SEGMENTS, art, type Lux, type Segment } from "./art";
-import { configured, configuredId } from "./routing";
+import { configured, configuredId, nodeFor, prefixes } from "./routing";
 import "./call";
 import styles from "./card.css";
 import "./dialog";
@@ -32,6 +32,7 @@ import type { CardConfig, HomeAssistant, Kind, Section, Shell } from "./types";
 
 const LABELS: Record<string, string> = {
   device_id: "Device",
+  node: "ESPHome action prefix",
   shell: "Shell",
   help: "Explain each setting",
 };
@@ -116,8 +117,12 @@ export class EchoLocalSatelliteCard extends LitElement {
   }
 
   setConfig(config: CardConfig) {
-    if (config.speakers && (!Array.isArray(config.speakers) || config.speakers.some(s => !s.name || !/^[a-z0-9_]+$/.test(s.node))))
+    if (config.node && !/^[a-z0-9_]+$/.test(config.node))
+      throw new Error("Copy the ESPHome prefix without the action name.");
+    if (config.speakers && (!Array.isArray(config.speakers) || config.speakers.some(s => !s?.name || !s.node || !/^[a-z0-9_]+$/.test(s.node))))
       throw new Error("Check the name and node of each speaker.");
+    clearTimeout(this.timer);
+    this.holding = false;
     this.opened = null;
     this.calling = false;
     this.picked = this.offering = null;
@@ -540,7 +545,7 @@ export class EchoLocalSatelliteCard extends LitElement {
       .icon=${ICON[kind]}
       .sections=${list}
       .widgets=${widgets}
-      .device=${state.device.name ?? ""}
+      .device=${nodeFor(view,state.device) || state.device.name || ""}
       .deviceId=${state.device.id}
       .help=${this.config.help !== false}
       .about=${helpForKind(kind)}
@@ -625,6 +630,10 @@ export class EchoLocalSatelliteCardEditor extends LitElement {
     const view = configured(this.hass,this.config);
     const chosen = resolve(view,configuredId(view,this.config));
 
+    const nodes = [...prefixes(view)].sort();
+    const showNode = !this.config.speakers?.length &&
+      (this.config.node || (chosen && nodes.length && !nodeFor(view,chosen.device)));
+
     // Our own list of devices rather than a device selector's: being one of ours means having esphome
     // sub-devices, which no selector filter can ask for.
     const schema = [
@@ -641,6 +650,15 @@ export class EchoLocalSatelliteCardEditor extends LitElement {
           },
         },
       },
+      ...(showNode ? [{
+        name: "node",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: nodes.map(value => ({ value, label:value })),
+          },
+        },
+      }] : []),
       {
         name: "shell",
         selector: {
@@ -668,7 +686,16 @@ export class EchoLocalSatelliteCardEditor extends LitElement {
   }
 
   private emit(change: Partial<CardConfig>) {
-    this.config = { ...this.config, ...change };
+    const previous = configuredId(configured(this.hass,this.config),this.config);
+    const next = { ...this.config, ...change };
+    // A previous speaker's explicit routing must never follow a device change.
+    if (change.device_id && previous && change.device_id !== previous) {
+      delete next.entity;
+      delete next.node;
+    } else if (this.config.node && !change.node && change.device_id) {
+      delete next.node;
+    }
+    this.config = next;
     this.dispatchEvent(
       new CustomEvent("config-changed", {
         detail: { config: this.config },

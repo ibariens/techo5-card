@@ -36,13 +36,19 @@ export class EchoLocalCall extends LitElement {
   }
 
   private phase(device: HassDevice) {
-    const phone = phoneFor(this.hass, device);
+    const phone = phoneFor(device) || resolve(this.hass,device.id)?.by.get("phone")?.[0]?.entity_id;
     return (phone && this.hass.states[phone]?.state || "").toLowerCase().replace(/_/g, " ");
   }
 
   private supports(node: string, command: Command): boolean {
     const actions = this.hass.services?.esphome;
     return !!node && !!actions && Object.prototype.hasOwnProperty.call(actions, node + "_" + command);
+  }
+
+  private phoneButton(command: Command) {
+    if (command !== "phone_answer" && command !== "phone_hangup") return;
+    const id = resolve(this.hass,this.deviceId)?.by.get(command)?.[0]?.entity_id;
+    return id && this.hass.states[id]?.state !== "unavailable" ? id : undefined;
   }
 
   private peers(device: HassDevice) {
@@ -72,7 +78,8 @@ export class EchoLocalCall extends LitElement {
       this.dialing = false;
       clearTimeout(this.timeout);
     }
-    if (!this.destination) this.destination = this.peers(source)[0]?.id || "";
+    const peers = this.peers(source);
+    if (!this.destination) this.destination = peers.find(d => this.canCall(d))?.id || peers[0]?.id || "";
   }
 
   private recorded() {
@@ -108,8 +115,11 @@ export class EchoLocalCall extends LitElement {
       if (command === "announce") {
         if (!source.satellite || !draft) return;
         await this.hass.callService("assist_satellite", "announce", { message: draft }, { entity_id: source.satellite });
+      } else if (!this.supports(node, command)) {
+        const button = this.phoneButton(command);
+        if (!button) return;
+        await this.hass.callService("button","press",{entity_id:button});
       } else {
-        if (!this.supports(node, command)) return;
         if (command === "intercom_call" && !this.canCall(peer)) return;
         const data = command === "announce_house" ? { text: "" }
           : command === "intercom_call" && peer ? { device: callName(this.hass, peer) } : {};
@@ -151,13 +161,17 @@ export class EchoLocalCall extends LitElement {
     const peers = this.peers(source.device);
     const peer = peers.find(d => d.id === this.destination);
     const phase = this.phase(source.device);
+    const peerId = source.by.get("phone_peer")?.[0]?.entity_id;
+    const peerName = peerId && this.hass.states[peerId]?.state;
     const ringing = phase === "ringing";
     const live = inCall(phase) || this.dialing;
     const status = ringing ? "Incoming call" : phase === "in call" ? "In call"
       : phase === "calling" ? "Calling…" : this.dialing ? "Call requested" : "Messages and intercom";
     const busy = !!this.busy || this.cooldown > 0;
     const sat = source.satellite && this.hass.states[source.satellite];
-    const canSpeak = sat && sat.state !== "unavailable" && this.hass.services?.assist_satellite?.announce;
+    const features = sat && sat.attributes.supported_features;
+    const canSpeak = sat && sat.state !== "unavailable" && this.hass.services?.assist_satellite?.announce &&
+      (typeof features !== "number" || (features & 1) !== 0);
     const canRecord = this.supports(node, "announce_house");
     const canDial = this.supports(node, "intercom_call");
     const callable = this.canCall(peer);
@@ -168,7 +182,7 @@ export class EchoLocalCall extends LitElement {
             <div class="crest"><ha-icon icon="mdi:phone"></ha-icon></div>
             <div class="titles">
               <div class="title">${this.name}</div>
-              <div class="subtitle">${status}</div>
+              <div class="subtitle">${status}${live && peerName && !["unknown","unavailable"].includes(peerName) ? " · " + peerName : ""}</div>
             </div>
             <button type="button" class="round" id="close" aria-label="Close" @click=${this.close}>
               <ha-icon icon="mdi:close"></ha-icon>
@@ -177,11 +191,11 @@ export class EchoLocalCall extends LitElement {
           ${live ? html`
             <div class="controls">
               ${ringing ? html`
-                <button class="round go" id="answer" ?disabled=${!!this.busy || !this.supports(node, "phone_answer")}
+                <button class="round go" id="answer" ?disabled=${!!this.busy || (!this.supports(node, "phone_answer") && !this.phoneButton("phone_answer"))}
                   @click=${() => this.send("phone_answer")}>
                   <ha-icon icon="mdi:phone"></ha-icon>Answer
                 </button>` : nothing}
-              <button class="round stop" id="hangup" ?disabled=${!!this.busy || !this.supports(node, "phone_hangup")}
+              <button class="round stop" id="hangup" ?disabled=${!!this.busy || (!this.supports(node, "phone_hangup") && !this.phoneButton("phone_hangup"))}
                 @click=${() => this.send("phone_hangup")}>
                 <ha-icon icon="mdi:phone-hangup"></ha-icon>${ringing ? "Decline" : "Hang up"}
               </button>
@@ -206,7 +220,7 @@ export class EchoLocalCall extends LitElement {
               <div class="tile">
                 <div class="subtitle">${canRecord
                   ? html`Speak into ${this.name} after the tone. The other Echos will play your recording when you stop speaking or after 15 seconds.`
-                  : "This Echo has no house announcement action."}</div>
+                  : "Check the ESPHome action prefix in the card editor and the announce_house action in Developer Tools."}</div>
                 <button id="broadcast" class="round primary" ?disabled=${busy || !canRecord}
                   @click=${() => this.send("announce_house")}>
                   <ha-icon icon="mdi:microphone"></ha-icon>${this.cooldown ? "Record again in " + this.cooldown + "s" : "Start recording"}

@@ -48,6 +48,8 @@ const LAYOUTS: Partial<Record<Kind, Group[]>> = {
         ["room_floor", "Room floor"],
         ["stop_word_sensitivity", "Stop word"],
         ["vad_sensitivity", "End of speech"],
+        ["microphone_end_of_speech", "Detect end of speech"],
+        ["microphone_end_of_speech_pause", "Pause"],
       ],
     },
     {
@@ -68,6 +70,9 @@ const LAYOUTS: Partial<Record<Kind, Group[]>> = {
         ["volume_media", "Music"],
         ["volume_voice", "Voice"],
         ["volume_alerts", "Alerts"],
+        ["call_volume", "Calls"],
+        ["night_volume", "Night volume"],
+        ["quiet_hours", "Quiet hours"],
         ["volume_feedback", "Beeps"],
         ["bass", "Bass"], ["treble", "Treble"], ["speaker_gain", "Gain"],
         ["audio_output", "Output"], ["speaker_eq", "Equalizer"],
@@ -77,7 +82,9 @@ const LAYOUTS: Partial<Record<Kind, Group[]>> = {
     {
       title: "During a turn",
       rows: [
+        ["media_on_turn", "Music"],
         ["media_duck_level", "Ducking"],
+        ["duck_on_near_miss", "Duck after a near miss"],
       ],
     },
     { title: "Voice", rows: [["voice_resampling", "Resampling"]] },
@@ -222,6 +229,7 @@ const LAYOUTS: Partial<Record<Kind, Group[]>> = {
         ["wake_word", "Wake word"],
         ["pipeline", "Pipeline"],
         ["wake_threshold", "Wake sensitivity"],
+        ["wake_playing_threshold", "While playing"],
         ["wake_assistant", "Wake"],
       ],
     },
@@ -231,6 +239,8 @@ const LAYOUTS: Partial<Record<Kind, Group[]>> = {
         ["max_listen", "Max listen"],
         ["max_think", "Max think"],
         ["follow_up", "Follow up"],
+        ["follow_ups", "Follow ups in a row"],
+        ["follow_up_tone", "Follow up tone"],
       ],
     },
     {
@@ -259,6 +269,13 @@ const LAYOUTS: Partial<Record<Kind, Group[]>> = {
         ["firmware", "Firmware"],
         ["update_channel", "Update channel"],
         ["check_for_updates", "Check for updates"],
+      ],
+    },
+    {
+      title: "Intercom",
+      rows: [
+        ["intercom_do_not_disturb", "Do not disturb"],
+        ["intercom_drop_in", "Allow Drop In"],
       ],
     },
     {
@@ -509,16 +526,11 @@ const SETTABLE = new Set([
   "update",
 ]);
 
-// The device's own settings. A sub-device's belong to that component's popup, so this stays on the
-// entities the device itself declares — everything else would be the same rows a second time.
+// TECHO5 spreads settings across its parent device and its components.
 export function settings(state: Satellite): Section[] {
   return withRest(
     LAYOUTS.device ?? [],
-    state.entities.filter(
-      (e) =>
-        
-        SETTABLE.has(e.entity_id.split(".")[0]),
-    ),
+    state.entities.filter(e => SETTABLE.has(e.entity_id.split(".")[0])),
     new Set(),
 
     // A settable thing echod filed as a diagnostic is still a setting, and a row here names it. What is
@@ -530,8 +542,9 @@ export function settings(state: Satellite): Section[] {
 
 // Grouped by subject across the whole device, not by which sub-device a reading hangs off.
 export function diagnostics(state: Satellite): Composed {
-  const mine = state.entities.filter((e) => e.entity_category === "diagnostic" ||
-    (/^(sensor|binary_sensor)\./.test(e.entity_id) && !["last_heard","last_reply","last_wake_word","house_word"].includes(e.name)));
+  const mine = state.entities.filter(e =>
+    !["last_heard","last_reply","last_wake_word","house_word"].includes(e.name) &&
+    (e.entity_category === "diagnostic" || /^(sensor|binary_sensor)\./.test(e.entity_id)));
 
   return {
     widgets: [{ widget: "logs", place: "header", roles: {}, lists: {} }],

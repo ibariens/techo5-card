@@ -1,7 +1,6 @@
 // Device identity uses the HA registry. Home Assistant names, firmware names,
 // and ESPHome action prefixes can all differ on a renamed speaker.
 import type { CardConfig, HassDevice, HassEntity, HomeAssistant, Speaker } from "./types";
-import { techoKey } from "./aliases";
 
 const slug = (s?: string | null) => (s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g,"")
   .toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
@@ -22,7 +21,7 @@ export function root(h: HomeAssistant, id?: string): string {
   return id || "";
 }
 
-function prefixes(h: HomeAssistant) {
+export function prefixes(h: HomeAssistant) {
   const services = h.services?.esphome || {};
   return new Set(Object.keys(services).flatMap(name => {
     const m = name.match(/^(.+)_(?:announce_house|intercom_call|phone_hangup|phone_answer)$/);
@@ -47,6 +46,7 @@ export function nodeFor(h: HomeAssistant, d: HassDevice) {
   const override = manual(d)?.node;
   if (override) return override;
   const nodes = prefixes(h);
+  if (!nodes.size) return "";
   const own = members(h,d.id);
   const matches = [...new Set(anchors(own).filter(p => nodes.has(p)))];
   const direct = slug(d.name);
@@ -60,20 +60,26 @@ export function nodeFor(h: HomeAssistant, d: HassDevice) {
 export function callName(_h: HomeAssistant, d: HassDevice) {
   return manual(d)?.name || d.name || "";
 }
-export function phoneFor(h: HomeAssistant, d: HassDevice) {
-  return manual(d)?.phone || members(h,d.id).find(e => techoKey(h,e)?.name === "phone")?.entity_id;
+export function phoneFor(d: HassDevice) {
+  return manual(d)?.phone;
 }
 export function assistFor(d: HassDevice) { return manual(d)?.entity; }
 
-export function recognized(h: HomeAssistant, d: HassDevice) {
+export function manufacturers(h: HomeAssistant) {
+  const found = new Set<string>();
+  for (const d of Object.values(h.devices || {})) {
+    if (/techo5/i.test(d.manufacturer || "") || /techo5/i.test(d.model || "")) {
+      found.add(root(h,d.id));
+    }
+  }
+  return found;
+}
+
+export function recognized(h: HomeAssistant, d: HassDevice, made: Set<string>) {
   if (d.disabled_by || root(h,d.id) !== d.id) return false;
-  if (manual(d) || /techo5/i.test(d.manufacturer || "")) return true;
-  if (/techo5/i.test(d.model || "")) return true;
-  // Some releases place the manufacturer on a child only.
-  if (Object.values(h.devices || {}).some(child =>
-      /techo5/i.test(child.manufacturer || "") && root(h,child.id) === d.id)) return true;
+  if (manual(d) || made.has(d.id)) return true;
   if (!/echo (dot|input|pop)|biscuit|donut|cannoli|brownie|churro|cupcake|radar/i.test(d.model || "")
-      && d.manufacturer) return false;
+      && (d.manufacturer || !d.name)) return false;
   const node = nodeFor(h,d);
   return !!node && !!h.services?.esphome?.[node+"_announce_house"] && members(h,d.id).some(
     e => e.entity_id.startsWith("assist_satellite.") || e.entity_id.endsWith("_stop_alarm_or_timer"));
@@ -95,6 +101,7 @@ export function configured(h: HomeAssistant, cfg: CardConfig): HomeAssistant {
         (slug(d.name) === raw.node || anchors(members(h,d.id)).includes(raw.node)));
       if (match.length === 1) id = match[0].id;
     }
+    if (raw.device_id && !h.devices?.[id]) continue;
     const node = raw.node || (id && h.devices[id] ? nodeFor(h,h.devices[id]) : "");
     if (!id && !node && !h.states?.[entity]) continue;
     id ||= "techo5:" + (node || entity);

@@ -235,6 +235,37 @@ async function main() {
     assert.equal((await el('.foot .status').innerText()).trim(),'Playing');
     await change('media_player.kitchen_speaker','idle');
 
+    // Open the genuine satellite sheets, including both assistant slots.
+    for (const name of ['Ring','Microphone','Playback','Assistant 1','Assistant 2','Activity','Settings','Diagnostics']) {
+      await square(name).click();
+      const sheet = el('techo5-dialog ha-dialog');
+      await sheet.waitFor();
+      assert.ok((await sheet.locator('.head .title').first().textContent()).includes(name));
+      if (name==='Ring' || name==='Microphone') {
+        const control = sheet.locator('ha-control-switch').first();
+        await control.evaluate(e=>{e.checked=!e.checked;e.dispatchEvent(new Event('change'));});
+        const item = await page.evaluate(index=>window.calls[index],count++);
+        const expected = name==='Ring'
+          ? ['light','turn_off','light.kitchen_ring_led_ring']
+          : ['switch','turn_on','switch.kitchen_microphone_microphone_mute'];
+        assert.deepEqual([item.domain,item.service,item.data.entity_id],expected);
+      }
+      if(name==='Playback') {
+        await sheet.locator('techo5-volume .dial').waitFor();
+        await sheet.locator('.crown ha-icon-button').first().dispatchEvent('click');
+        const item = await page.evaluate(index=>window.calls[index],count++);
+        assert.deepEqual([item.domain,item.service,item.data.entity_id],['media_player','media_play','media_player.kitchen_speaker']);
+      }
+      if (name==='Assistant 2') {
+        const ids = await el('techo5-dialog').evaluate(d=>d.sections.flatMap(s=>s.rows.map(r=>r.entityId)));
+        assert.ok(ids.includes('button.kitchen_assistant_2_wake') && !ids.includes('button.kitchen_assistant_1_wake'));
+      }
+      await sheet.dispatchEvent('closed');
+      await sheet.waitFor({state:'detached'});
+    }
+    await art('Wake').click({delay:1000});
+    const held = await page.evaluate(index=>window.calls[index],count++);
+    assert.deepEqual([held.domain,held.service,held.data.entity_id],['button','press','button.kitchen_assistant_2_wake']);
     await square('Call').click();
     const message = 'Dinner is ready!';
     await action('#message').fill(message);
@@ -302,6 +333,33 @@ async function main() {
     await mount({device_id:'device_kitchen'});
     await square('Call').click();
     assert.ok(await action('#broadcast').isDisabled());
+    await action('#close').click();
+    // When the action prefix differs from every registry name, let the user
+    // bind it explicitly. Switching to another device must clear the override.
+    const options = await page.evaluate(async ()=>{
+      const h = window.mockHass;
+      for (const key of Object.keys(h.services.esphome))
+        if (key.startsWith('kitchen_')) delete h.services.esphome[key];
+      h.services.esphome.t5_living_announce_house={};
+      const editor=await customElements.get('techo5-card').getConfigElement();
+      editor.hass=h;
+      document.body.append(editor);
+      editor.setConfig({device_id:'device_kitchen'});
+      await editor.updateComplete;
+      const form=editor.shadowRoot.querySelector('ha-form');
+      const nodes=form.schema.find(x=>x.name==='node')?.selector.select.options.map(x=>x.value);
+      let config;
+      editor.addEventListener('config-changed',e=>config=e.detail.config);
+      form.dispatchEvent(new CustomEvent('value-changed',{detail:{value:{device_id:'device_kitchen',node:'t5_living'}}}));
+      const first=config;
+      form.dispatchEvent(new CustomEvent('value-changed',{detail:{value:{device_id:'device_office',node:'t5_living'}}}));
+      return {nodes, first, second:config};
+    });
+    assert.ok(options.nodes.includes('t5_living'));
+    assert.equal(options.second.node,undefined);
+    await mount(options.first);
+    await square('Call').click();
+    await press(action('#broadcast'),'esphome','t5_living_announce_house',{text:''});
     await action('#close').click();
     assert.equal(await page.evaluate(()=>window.calls.length),count,'Unexpected action');
     assert.deepEqual(await page.evaluate(()=>window.wsRequests.filter(type=>type.startsWith('echolocal/'))),[]);

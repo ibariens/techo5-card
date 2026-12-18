@@ -1,5 +1,5 @@
 import { techoBoard } from "./aliases";
-import { assistFor, root, recognized, members } from "./routing";
+import { assistFor, root, recognized, members, manufacturers } from "./routing";
 import { index, tag, type Index, type Tagged } from "./keys";
 import type { HassDevice, HomeAssistant } from "./types";
 
@@ -28,9 +28,10 @@ export interface Satellite {
 export function findSatellites(hass?: HomeAssistant): HassDevice[] {
   if (!hass) return [];
 
+  const made = manufacturers(hass);
   return Object.values(hass.devices ?? {})
     .filter(
-      (d) => recognized(hass,d),
+      (d) => recognized(hass,d,made),
     )
     .sort((a, b) => deviceName(a).localeCompare(deviceName(b)));
 }
