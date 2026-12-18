@@ -55,7 +55,7 @@ function installMock(paths) {
       const glyph = document.createElementNS(svg.namespaceURI,'path');
       glyph.setAttribute('d',paths[value] || '');
       svg.append(glyph);
-      this.replaceChildren(svg);
+      (this.shadowRoot || this.attachShadow({mode:'open'})).replaceChildren(svg);
     }
     get icon() { return this.dataset.icon; }
   });
@@ -149,7 +149,7 @@ async function main() {
     const page = await browser.newPage({viewport:{width:392,height:845},deviceScaleFactor:1.5});
     page.setDefaultTimeout(5000);
     const errors = [];
-    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+    page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack || e.message);});
     await page.setContent('<!doctype html><html lang="en"><body></body></html>');
     await page.addStyleTag({content:[
       ':root{--primary-color:#087ebe;--primary-text-color:#20252d;--secondary-text-color:#5f6872;',
@@ -211,6 +211,7 @@ async function main() {
       const fields = editor.shadowRoot.querySelector('ha-form')?.schema || [];
       return fields.find(field=>field.name==='device_id')?.selector.select?.options?.map(x=>x.value);
     });
+    assert.ok(picker, "Device picker missing");
     if (picker) {
       assert.ok(picker.includes('device_kitchen') && picker.includes('device_office'));
       assert.ok(!picker.includes('other') && !picker.includes('device_kitchen_microphone'));
@@ -264,6 +265,44 @@ async function main() {
     await mount({device_id:'device_office'});
     assert.equal((await el('.foot .name').innerText()).trim(),'Office Upstairs');
     await press(art('Volume up'),'media_player','volume_up',{entity_id:'media_player.office_speaker'});
+    // Existing configurations must keep working, even after a Home Assistant rename.
+    await mount({entity:'media_player.office_speaker'});
+    assert.equal((await el('.foot .name').innerText()).trim(),'Office Upstairs');
+    await press(art('Wake'),'button','press',{entity_id:'button.office_assistant_1_wake'});
+    await mount({default_speaker:'office',speakers:[
+      {node:'kitchen',name:'Kitchen',entity:'assist_satellite.kitchen_assist_satellite'},
+      {node:'office',name:'Office',entity:'assist_satellite.office_assist_satellite'}
+    ]});
+    await square('Call').click();
+    await press(action('#call'),'esphome','office_intercom_call',{device:'Kitchen'});
+    await action('#close').click();
+    assert.equal(await page.evaluate(()=>window.wsRequests.filter(x=>x==='config/entity_registry/list').length),1);
+
+    // Non admin user, parent_device_id only, renamed display entity and a volume_set only player.
+    await page.evaluate(()=>{
+      const h = window.mockHass;
+      h.user = {is_admin:false};
+      const d = h.devices.device_kitchen_microphone;
+      d.parent_device_id = d.via_device_id;
+      delete d.via_device_id;
+      h.devices.device_kitchen.name = 'Downstairs';
+      const a = h.states['media_player.kitchen_speaker'].attributes;
+      a.supported_features = 4;
+      a.volume_level = 1;
+    });
+    await mount({device_id:'device_kitchen_microphone'});
+    await press(art('Microphone live'),'switch','toggle',{entity_id:'switch.kitchen_microphone_microphone_mute'});
+    await press(art('Volume up'),'media_player','volume_set',{entity_id:'media_player.kitchen_speaker',volume_level:1});
+    await square('Call').click();
+    await press(action('#broadcast'),'esphome','kitchen_announce_house',{text:''});
+    await action('#close').click();
+
+    // Missing actions should disable recording rather than use another speaker.
+    await page.evaluate(()=>{delete window.mockHass.services.esphome.kitchen_announce_house;});
+    await mount({device_id:'device_kitchen'});
+    await square('Call').click();
+    assert.ok(await action('#broadcast').isDisabled());
+    await action('#close').click();
     assert.equal(await page.evaluate(()=>window.calls.length),count,'Unexpected action');
     assert.deepEqual(await page.evaluate(()=>window.wsRequests.filter(type=>type.startsWith('echolocal/'))),[]);
     assert.deepEqual(errors,[]);
