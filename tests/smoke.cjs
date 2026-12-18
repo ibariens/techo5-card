@@ -89,6 +89,10 @@ async function main() {
         items.map(({ label, value }) => ({ label, value })));
       const option = options.find(({ label }) => label.includes(room));
       assert.ok(option, 'Missing ' + room + ' in ' + JSON.stringify(options));
+      if (options.length === 1) {
+        assert.equal(await select.inputValue(), option.value, 'Only destination should already be selected');
+        return;
+      }
       await select.selectOption({ value: option.value });
     }
 
