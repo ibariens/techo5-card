@@ -1,42 +1,74 @@
 # TECHO5 Card
 
-A standalone Home Assistant dashboard card for [TECHO5 Dot](https://github.com/HuskerMinion/techo5-dot) speakers. Choose an Echo at the top of the card. The three tabs use its existing Home Assistant entities and ESPHome actions. No EchoLocal integration or browser microphone is needed.
+The [EchoLocal satellite card](https://github.com/ygelfand/echolocal-ha/tree/6608ca9c505f54cd140956588a6a041aa3898a08/src) adapted for [TECHO5 Dot](https://github.com/HuskerMinion/techo5-dot). It uses the Dot's ESPHome entities and actions directly in Home Assistant. The EchoLocal integration is not required.
 
 <p align="center">
-  <img src="docs/message.png" width="32%" alt="Message tab with a typed announcement for Kitchen">
-  <img src="docs/broadcast.png" width="32%" alt="Broadcast tab ready to record on Kitchen">
-  <img src="docs/intercom.png" width="32%" alt="Intercom tab ready to call Office from Kitchen">
+  <img src="docs/card.png" width="370" alt="Kitchen Echo Dot with volume, microphone, wake and ring controls">
 </p>
 
-| Control | What happens |
-| :--- | :--- |
-| Message | Type a message and press **Announce**. The selected speaker reads it aloud. |
-| Broadcast | Press **Start recording**, wait for the tone and speak into the selected Echo. The other TECHO5 devices in the house play your recording after you stop speaking or after 15 seconds. |
-| Intercom | Choose a second Echo and press **Call**. Answer at the other device for a live conversation. The card also shows answer, decline and hang up controls when the Phone sensor reports a call. |
+## Install or update
 
-## Install from this repository
+**Already installed through HACS?** Open TECHO5 Card in HACS, choose **Redownload**, select the main branch and refresh the dashboard. Keep the existing resource.
 
-1. Download [techo5-card.js](https://raw.githubusercontent.com/ibariens/techo5-card/main/dist/techo5-card.js) and save it as `/config/www/techo5-card.js` on your Home Assistant server. If you create the `www` folder for the first time, restart Home Assistant.
-2. In your dashboard resources, add `/local/techo5-card.js` as a **JavaScript module**. Refresh your browser.
-3. Add a **Manual** card with this configuration.
+**Manual install**
+
+1. Download [techo5-card.js](https://raw.githubusercontent.com/ibariens/techo5-card/main/dist/techo5-card.js) and save it as `/config/www/techo5-card.js`. Replace the old copy if you have one. If you just created `www`, restart Home Assistant.
+2. In your dashboard resources, set the JavaScript module URL to `/local/techo5-card.js?v=0.2.0`. Edit the existing entry if there is one. Load only one copy.
+3. Refresh the dashboard. If the old tabs are still visible, reload without the browser cache or clear the Companion app frontend cache.
+
+For a new HACS installation you can also [add this repository directly](https://my.home-assistant.io/redirect/hacs_repository/?owner=ibariens&repository=techo5-card&category=plugin) as a dashboard plugin and download the main branch. Choose one installation method.
+
+## Add a speaker
+
+Connect the Echo to Home Assistant through ESPHome. Edit the dashboard, add **TECHO5 Card**, choose **Device** and save. Add another copy for a second room. The editor also lets you set the shell colour and show or hide help.
+
+The minimal YAML selects the first detected speaker by name.
 
 ```yaml
 type: custom:techo5-card
 ```
 
-If you prefer automatic updates, [add this GitHub repository as a custom dashboard plugin](https://my.home-assistant.io/redirect/hacs_repository/?owner=ibariens&repository=techo5-card&category=plugin) instead of copying the file manually. Install the card from the repository, refresh the dashboard and use the same configuration. Use only one installation method.
+To select a specific Echo by entity, use its ESPHome Assist satellite or its native media player. An entity created by Music Assistant can belong to a different device.
 
-## Set up the speakers
+```yaml
+type: custom:techo5-card
+entity: assist_satellite.kitchen
+```
 
-1. Connect the Echos to Home Assistant using ESPHome. Make sure the Assist pipeline has a working text to speech provider for messages.
-2. On each TECHO5 setup page, enter the same **House word**, with matching capitalization. Keep this value on the devices. The card never needs it.
-3. For broadcast and intercom, use at least two TECHO5 devices on the same local network. Give each a unique device name. Quiet hours can silence broadcasts. Intercom respects Do Not Disturb and Drop In.
+## Controls
 
-The card looks for devices with manufacturer `TECHO5` and their Assist satellite, Phone sensor and ESPHome actions. It uses the device name from TECHO5 for calls. The browser sends the command. Audio stays on the Echos for calls and recorded broadcasts. The ring in the illustration is decorative.
+Tap the volume or microphone buttons on the Dot. Tap the action button to wake the first assistant, or hold it to wake the second. Tap the ring to change its light. The side buttons open the available components, including playback and assistant settings. The bottom row opens calls, activity, settings and diagnostics.
 
-## Choose speakers manually
+<p align="center">
+  <img src="docs/broadcast.png" width="330" alt="Phone dialog with announcement, recording and room selection">
+  <img src="docs/intercom.png" width="330" alt="Live intercom controls">
+</p>
 
-If a device is missing or its Home Assistant name differs from the name on the Echo, set the exact values below. The first entry becomes the default unless you specify `default_speaker`.
+Open the **phone icon** on the source Echo's card.
+
+| Button | What happens |
+| :--- | :--- |
+| Announce | Type a message. The selected Echo reads it aloud through its Assist pipeline. |
+| Start recording | Wait for the tone and speak into the selected Echo. The other Echos play your voice when you stop speaking or after 15 seconds. |
+| Call | Select another Echo. Answer on the receiving device or its card for a live conversation. Use **Hang up** to end it. Closing the dialog leaves the call active. |
+
+Broadcast and intercom use the speakers' microphones. Set the same **House word** on each Echo's setup page, give them distinct device names and connect them to the same local network. The card never needs the House word. Quiet hours, Do Not Disturb and Drop In are controlled by the devices. The answer and hang up buttons affect the current call, including an external phone call if configured.
+
+## If a speaker appears but a control fails
+
+1. On the ESPHome device page check that the native speaker, microphone switch and Assist satellite are enabled and available. For typed messages, check that the Assist pipeline has a working speech provider. For incoming calls, enable the Phone sensor.
+2. Under **Developer Tools → Actions**, look for `esphome.kitchen_announce_house` and `esphome.kitchen_intercom_call`. In this example the action prefix is `kitchen`. If the editor shows **ESPHome action prefix**, choose the one for the physical Echo on the card. Only select a prefix you recognize.
+3. If those actions are missing, check the device's firmware and ESPHome connection. If Home Assistant reports an error, try the [same TECHO5 action](https://github.com/HuskerMinion/techo5/blob/main/docs/actions.md#announce-to-the-house) in Developer Tools. Recording uses `text: ""`. Intercom uses `device: Office` with the destination's name on its setup page. The tone confirms that recording actually started.
+
+You can also specify the prefix directly.
+
+```yaml
+type: custom:techo5-card
+entity: assist_satellite.kitchen
+node: kitchen
+```
+
+Existing `speakers` lists are supported as manual mappings. Use the actual TECHO5 name for calls. The list supplies overrides, and other detected speakers remain available. A broadcast reaches all other matching devices in the house.
 
 ```yaml
 type: custom:techo5-card
@@ -52,27 +84,23 @@ speakers:
     phone: sensor.office_phone
 ```
 
-| Field | Where to find it |
-| :--- | :--- |
-| `node` | In **Developer Tools → Actions**, find `esphome.kitchen_announce_house`. The middle part, `kitchen`, is the node. |
-| `name` | Use the exact name on the TECHO5 setup page for intercom calls. |
-| `entity` | Copy the Assist satellite ID from the device page. Required for typed messages. |
-| `phone` | Copy the Phone sensor ID. Enable that sensor for incoming calls and live call status. |
+## Compatibility and development
 
-The manual list controls what you can select. A recorded house broadcast still reaches all other matching devices, including devices outside that list.
+This is a dashboard card. The Dot drawing, layout, component dialogs and editor come from EchoLocal. The phone dialog uses TECHO5 messaging and calls between physical devices. Browser audio and video calls are outside this card. Controls depend on the entities exposed by the firmware. Activity uses live TECHO5 voice events and Home Assistant sensor history, so older conversations may be incomplete.
 
-## Verify the setup
+The screenshots and Chrome tests use simulated speakers. They verify the UI and Home Assistant commands. Physical audio requires a configured device.
 
-Try a short [typed announcement](https://www.home-assistant.io/actions/assist_satellite.announce/) first. For a [recorded broadcast](https://github.com/HuskerMinion/techo5/blob/main/docs/actions.md#announce-to-the-house), stand near the source Echo before pressing the button. The countdown prevents repeat requests. Only the tone confirms that the Echo started recording.
+```sh
+npm ci
+npm run typecheck
+npm run build
+npm install --no-save playwright@1.58.2 @mdi/js@7.4.47
+npx playwright install chromium
+node tests/smoke.cjs --preview
+```
 
-For an [intercom call](https://github.com/HuskerMinion/techo5/blob/main/docs/actions.md#call-another-device-in-the-house), answer with the action button on the receiving Echo. Press it again to hang up. A Phone state of **Not set up** refers to external telephone service. A local call requires no phone account. The answer and hang up actions control the current call on the selected speaker, including a telephone call if you have enabled that feature.
-
-The screenshots and automated tests use simulated Echos. If a control is unavailable, check the device connection, its firmware and its actions in Developer Tools. The recordings and intercom use `esphome.<node>_announce_house` with an empty `text` and `esphome.<node>_intercom_call` with the destination `device` name.
-
-## Development
-
-The complete source is in `dist/techo5-card.js`. No build step is required. Run `node --check dist/techo5-card.js` to check syntax. For the browser tests install Playwright, install its Chromium browser, then run `node tests/smoke.cjs`. Set `CHROMIUM_PATH` to use an existing Chrome installation. The tests simulate Home Assistant and never access a real speaker.
+Set `CHROMIUM_PATH` to use an existing Chrome installation. The distributable is `dist/techo5-card.js`.
 
 ## Credits
 
-The speaker illustration adapts [EchoLocal artwork by Yuri Gelfand](https://github.com/ygelfand/echolocal-ha/blob/main/src/art.ts). The card uses [TECHO5](https://github.com/HuskerMinion/techo5) device actions. This independent project is available under the [MIT license](LICENSE).
+Adapted from [EchoLocal Home Assistant by Yuri Gelfand](https://github.com/ygelfand/echolocal-ha/tree/6608ca9c505f54cd140956588a6a041aa3898a08) under the [MIT license](LICENSE). Uses [TECHO5](https://github.com/HuskerMinion/techo5) device actions. This project is independent of both projects.
