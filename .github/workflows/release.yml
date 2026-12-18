@@ -1,0 +1,46 @@
+name: Release card
+
+"on":
+  workflow_dispatch:
+    inputs:
+      version:
+        description: New version in the form v1.2.3
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    uses: ./.github/workflows/validate.yml
+
+  release:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check version and ensure the tag is new
+        shell: bash
+        run: |
+          if [[ ! "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Enter a version such as v1.2.3"
+            exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/$VERSION"; then
+            echo "::error::This tag already exists. Choose a new version."
+            exit 1
+          fi
+      - name: Publish the checked JavaScript file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$VERSION" dist/techo5-card.js \
+            --target "$GITHUB_SHA" --title "$VERSION" --generate-notes

@@ -1,0 +1,48 @@
+name: Validate card
+
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check JavaScript syntax
+        run: node --check dist/techo5-card.js
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test Home Assistant actions in Chrome
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.58.2
+          node tests/smoke.cjs --preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: card-previews
+          path: docs/*.png
+          retention-days: 7
+
+  hacs:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Validate dashboard plugin
+        uses: hacs/action@main
+        with:
+          category: plugin
+          comment: false
